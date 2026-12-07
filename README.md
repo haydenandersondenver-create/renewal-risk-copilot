@@ -48,6 +48,10 @@ It's a single static HTML file with no build step and no dependencies. Open `ind
 - Use an LLM to personalize emails and plans from free-text account notes
 - Fit the score weights against historical renewal outcomes
 
+## Related
+
+- [Pipeline Copilot](https://github.com/haydenandersondenver-create/pipeline-copilot): the Account Executive side, covering lead prioritization, discovery prep, deal scoring and franchise deal planning
+
 ---
 
 Built by [Hayden Anderson](https://www.linkedin.com/in/hayden-anderson-196a42140)
