@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Renewal Risk Copilot</title>
+<meta name="description" content="Scores field-service SaaS accounts for churn risk, explains why, and drafts the save plan, outreach email and business review.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: dispatch-board split — risk-ranked account queue on the left, work-order style detail on the right; stacks on phones */
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --ink:#18212b; --muted:#5b6876; --line:#d9dfe5;
+  --accent:#e2621b; --accent-ink:#ffffff; --soft:#eef1f4;
+  --good:#1f8a52; --warn:#b7791f; --bad:#c2372f;
+  --good-bg:#e5f4ec; --warn-bg:#fbf1dd; --bad-bg:#fbe7e5;
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"Source Sans 3","Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --panel:#18202a; --ink:#e6ebf0; --muted:#98a5b3; --line:#2a3542;
+  --accent:#f0823f; --accent-ink:#1a0d04; --soft:#1f2933;
+  --good:#4cc185; --warn:#e3a84a; --bad:#ef6b62;
+  --good-bg:#16302a; --warn-bg:#33291a; --bad-bg:#3a1f1f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --panel:#18202a; --ink:#e6ebf0; --muted:#98a5b3; --line:#2a3542;
+  --accent:#f0823f; --accent-ink:#1a0d04; --soft:#1f2933;
+  --good:#4cc185; --warn:#e3a84a; --bad:#ef6b62;
+  --good-bg:#16302a; --warn-bg:#33291a; --bad-bg:#3a1f1f; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+img{max-width:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:3px solid var(--ink);padding-bottom:12px;margin-bottom:16px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(28px,5vw,40px);letter-spacing:.01em;line-height:1;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0;max-width:62ch}
+.tag{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px dashed var(--line);padding:4px 8px;border-radius:3px}
+.summary{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;padding:4px 10px;border-radius:999px}
+.pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.good{background:var(--good-bg);color:var(--good)}
+.pill.plain{background:var(--soft);color:var(--ink)}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.queue{display:flex;flex-direction:column;gap:8px}
+.qhead{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
+.acct{all:unset;cursor:pointer;display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px 10px 0;overflow:hidden}
+.acct:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.acct[aria-selected="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.stripe{align-self:stretch;margin:-10px 0}
+.stripe.bad{background:var(--bad)} .stripe.warn{background:var(--warn)} .stripe.good{background:var(--good)}
+.acct .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct .meta{font-size:12.5px;color:var(--muted)}
+.score{font-family:var(--mono);font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;text-align:right}
+.score small{display:block;font-size:10.5px;font-weight:400;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.detail{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-width:0}
+.wo{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+.wo h2{font-family:var(--display);font-size:28px;margin:0;line-height:1.05}
+.wo .meta{color:var(--muted);font-size:13.5px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+@media (max-width:560px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fact{background:var(--panel);padding:10px 14px}
+.fact .k{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.fact .v{font-family:var(--mono);font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.tab{all:unset;cursor:pointer;padding:8px 12px;font-weight:600;font-size:14px;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+.tab:focus-visible{outline:2px solid var(--accent)}
+.pane{padding:18px}
+.gauge{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.big{font-family:var(--display);font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.bar{flex:1;min-width:160px;height:10px;background:var(--soft);border-radius:999px;position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:999px}
+h3{font-family:var(--display);font-size:20px;letter-spacing:.02em;margin:18px 0 8px;text-transform:uppercase}
+.reasons{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.reasons li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:baseline;padding:8px 10px;background:var(--soft);border-radius:4px}
+.pts{font-family:var(--mono);font-weight:600;color:var(--bad);text-align:right}
+.pts.pos{color:var(--good)}
+.spark{width:100%;height:90px;display:block}
+.cap{font-size:12.5px;color:var(--muted)}
+ol.plan{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}
+ol.plan b{display:block}
+.when{font-family:var(--mono);font-size:11.5px;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.email{background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:14px;font-size:14.5px;white-space:pre-wrap;max-width:68ch}
+.btn{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:center;background:var(--accent);color:var(--accent-ink);font-weight:700;padding:8px 14px;border-radius:4px;font-size:14px;margin-top:10px}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.qbr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:8px}
+@media (max-width:560px){.qbr{grid-template-columns:minmax(0,1fr)}}
+.qbr div{border-top:3px solid var(--ink);padding-top:8px}
+.qbr .v{font-family:var(--display);font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
+.qbr .k{font-size:13px;color:var(--muted)}
+.adopt{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12.5px;padding:3px 9px;border-radius:3px;border:1px solid var(--line)}
+.chip.on{background:var(--good-bg);color:var(--good);border-color:transparent;font-weight:600}
+.chip.off{color:var(--muted);text-decoration:line-through}
+details.how{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px}
+details.how summary{cursor:pointer;font-weight:700}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:8px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+p{max-width:68ch}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s ease}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Renewal Risk Copilot</h1>
+      <p class="sub">Scores every field-service account for churn risk, explains why, and drafts the save plan, outreach email and business review a CSM needs before the renewal call.</p>
+    </div>
+    <span class="tag">Sample data · fictional companies</span>
+  </header>
+
+  <div class="summary" id="summary"></div>
+
+  <div class="grid">
+    <section aria-label="Accounts ranked by risk">
+      <div class="qhead"><span>Book of business</span><span>Health</span></div>
+      <div class="queue" id="queue" role="listbox" aria-label="Accounts"></div>
+    </section>
+    <section class="detail" id="detail" aria-live="polite"></section>
+  </div>
+
+  <details class="how">
+    <summary>How the health score works</summary>
+    <p>Every account starts at 100. Each signal below subtracts points, and the result is clamped to 0–100. Accounts score <b>Healthy</b> at 75+, <b>Watch</b> at 50–74 and <b>At risk</b> below 50. Renewal within 45 days doesn't change the score; it moves the account up the queue because there's less time to act.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Signal</th><th>Rule</th><th>Max impact</th></tr></thead>
+      <tbody>
+        <tr><td>Jobs booked trend</td><td>Last 2 months vs prior 2 months; 1 point per 1% drop</td><td class="n">−35</td></tr>
+        <tr><td>Logins per week</td><td>Drop of 40%+ vs 3 months ago</td><td class="n">−15</td></tr>
+        <tr><td>Feature adoption</td><td>6 points per core feature unused (of 5)</td><td class="n">−24</td></tr>
+        <tr><td>Payments not live</td><td>Invoicing used but card payments off</td><td class="n">−6</td></tr>
+        <tr><td>Open support tickets</td><td>5 points each beyond the first</td><td class="n">−15</td></tr>
+        <tr><td>Last CSAT</td><td>Below 4 out of 5</td><td class="n">−10</td></tr>
+        <tr><td>CSM silence</td><td>No touch in 45+ days</td><td class="n">−10</td></tr>
+        <tr><td>Growth credit</td><td>Jobs trend up 10%+</td><td class="n">+5</td></tr>
+      </tbody>
+    </table></div>
+    <p class="cap">Known limits: weights are hand-tuned from CSM practice, not trained on churn outcomes. Seasonal trades (pool, landscaping) can look like churn in the off-season, so read the trend with the notes.</p>
+  </details>
+</div>
+
+<script>
+const FEATURES=["Scheduling","Invoicing","Card payments","Online booking","Review requests"];
+const ACCOUNTS=[
+ {id:"summit",name:"Summit Peak HVAC",trade:"HVAC",city:"Bend, OR",plan:"Pro",techs:9,mrr:449,renewDays:21,
+  jobs:[212,220,205,181,150,128],logins:[38,36,31,22],features:[1,1,0,1,0],tickets:3,csat:3,lastTouch:62,
+  avgTicket:385,owner:"Dana",notes:"Owner frustrated that the QuickBooks sync duplicated invoices in August. Two techs went back to paper job sheets."},
+ {id:"cascade",name:"Cascade Rooter & Drain",trade:"Plumbing",city:"Redmond, OR",plan:"Essentials",techs:4,mrr:189,renewDays:38,
+  jobs:[96,92,90,84,80,74],logins:[18,17,15,13],features:[1,1,0,0,0],tickets:1,csat:4,lastTouch:51,
+  avgTicket:310,owner:"Mike",notes:"Office manager left in September; owner now runs dispatch himself from his phone."},
+ {id:"juniper",name:"Juniper Electric Co.",trade:"Electrical",city:"Boise, ID",plan:"Pro",techs:12,mrr:599,renewDays:74,
+  jobs:[240,251,262,270,284,297],logins:[44,47,49,52],features:[1,1,1,1,0],tickets:1,csat:5,lastTouch:12,
+  avgTicket:520,owner:"Priya",notes:"Opening a second location in Meridian in Q1. Asked about multi-location reporting."},
+ {id:"highdesert",name:"High Desert Pools",trade:"Pool service",city:"Prineville, OR",plan:"Essentials",techs:3,mrr:149,renewDays:120,
+  jobs:[130,126,118,92,66,48],logins:[14,13,12,9],features:[1,1,1,0,0],tickets:0,csat:5,lastTouch:30,
+  avgTicket:140,owner:"Luis",notes:"Seasonal business; volume always drops after Labor Day. Happy with the product."},
+ {id:"ridgeline",name:"Ridgeline Garage Doors",trade:"Garage doors",city:"Salem, OR",plan:"Max",techs:15,mrr:899,renewDays:33,
+  jobs:[310,305,298,301,296,290],logins:[60,55,41,30],features:[1,1,1,1,1],tickets:4,csat:3,lastTouch:19,
+  avgTicket:610,owner:"Karen",notes:"New ops manager evaluating a competitor that bundles fleet GPS. Logins dropping since she started."},
+ {id:"evergreen",name:"Evergreen Lawn & Irrigation",trade:"Landscaping",city:"Eugene, OR",plan:"Pro",techs:7,mrr:349,renewDays:150,
+  jobs:[188,195,201,199,204,210],logins:[30,31,33,33],features:[1,1,1,1,1],tickets:0,csat:5,lastTouch:25,
+  avgTicket:220,owner:"Tom",notes:"Power user. Gave a referral to Juniper Electric. Interested in a case study."}
+];
+
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function score(a){
+  const r=[];let s=100;
+  const prev=sum(a.jobs.slice(2,4)), last=sum(a.jobs.slice(4,6));
+  const chg=Math.round((last-prev)/prev*100);
+  if(chg<0){const p=Math.min(35,-chg);s-=p;r.push({p:-p,t:`Jobs booked down ${-chg}% over the last two months (${last} vs ${prev}).`});}
+  else if(chg>=10){s+=5;r.push({p:5,t:`Jobs booked up ${chg}% over the last two months.`});}
+  const lchg=Math.round((a.logins[3]-a.logins[0])/a.logins[0]*100);
+  if(lchg<=-40){s-=15;r.push({p:-15,t:`Weekly logins down ${-lchg}% in three months (${a.logins[0]} to ${a.logins[3]}).`});}
+  const off=FEATURES.filter((f,i)=>!a.features[i]);
+  if(off.length){const p=off.length*6;s-=p;r.push({p:-p,t:`Not using ${off.join(", ")}.`});}
+  if(a.features[1]&&!a.features[2]){s-=6;r.push({p:-6,t:"Sends invoices but hasn't turned on card payments, so cash collection still happens outside the app."});}
+  if(a.tickets>1){const p=Math.min(15,(a.tickets-1)*5);s-=p;r.push({p:-p,t:`${a.tickets} support tickets open.`});}
+  if(a.csat<4){s-=10;r.push({p:-10,t:`Last CSAT was ${a.csat} out of 5.`});}
+  if(a.lastTouch>=45){s-=10;r.push({p:-10,t:`No CSM touch in ${a.lastTouch} days.`});}
+  s=Math.max(0,Math.min(100,s));
+  const tier=s>=75?"good":s>=50?"warn":"bad";
+  return {s,tier,label:{good:"Healthy",warn:"Watch",bad:"At risk"}[tier],reasons:r.sort((x,y)=>x.p-y.p),chg,lchg,off};
+}
+const SCORED=ACCOUNTS.map(a=>({...a,h:score(a)}));
+// priority: risk first, renewal proximity breaks ties
+SCORED.sort((a,b)=>{const ua=a.h.s-(a.renewDays<=45?15:0),ub=b.h.s-(b.renewDays<=45?15:0);return ua-ub});
+
+function plan(a){
+  const h=a.h,steps=[];
+  const urgent=a.renewDays<=45;
+  if(a.tickets>1||a.csat<4) steps.push({w:"Today",b:"Close the open issues before selling anything",d:`Get the ${a.tickets} open tickets owned by one support lead, and call ${a.owner} to confirm a fix date. Nothing else lands until the frustration is gone.`});
+  if(a.lastTouch>=45) steps.push({w:"This week",b:"Re-open the relationship",d:`It's been ${a.lastTouch} days since a CSM conversation. Book a 20-minute check-in focused on how the business is doing, not on the software.`});
+  if(h.chg<=-15 && /Pool|Landscap/.test(a.trade)) steps.push({w:"Note",b:"Check for seasonality before escalating",d:`${a.trade} volume normally dips this time of year. Compare to the same months last year before treating this as churn.`});
+  else if(h.chg<=-15) steps.push({w:"This week",b:"Find out where the jobs went",d:`Bookings are down ${-h.chg}%. Ask whether work moved to paper, another tool, or the business is slower, then pull the job report together on the call.`});
+  if(h.lchg<=-40) steps.push({w:"This week",b:"Win back the daily users",d:"Logins fell sharply. Offer a 30-minute retraining for the office and techs on the mobile app, and identify who stopped logging in."});
+  if(h.off.length) steps.push({w:urgent?"Before renewal":"Next 30 days",b:`Drive adoption of ${h.off[0]}`,d:`Run a short setup session for ${h.off.slice(0,2).join(" and ")}. Accounts using more of the platform renew more often and give you a value story for the renewal.`});
+  if(a.features[1]&&!a.features[2]) steps.push({w:"Next 30 days",b:"Turn on card payments",d:`Show ${a.owner} how much faster invoices get paid on-site at a $${a.avgTicket} average ticket. This also adds payments revenue.`});
+  if(/competitor/i.test(a.notes)) steps.push({w:"Before renewal",b:"Handle the competitive evaluation head-on",d:"Ask what the competitor offers that matters, bring a product specialist, and show the roadmap or integration that closes the gap. Loop in your manager on pricing options early."});
+  if(h.tier==="good") steps.push({w:"Next 30 days",b:"Turn health into growth",d: /second location|multi-location/i.test(a.notes)?"They're expanding. Scope a multi-location plan upgrade and hand a qualified opportunity to the AE.":"Ask for a referral, a review or a case study while they're happy, and look for a plan upgrade."});
+  if(urgent) steps.push({w:`${a.renewDays} days out`,b:"Lock the renewal",d:"Send the business review one week before the renewal call and confirm the decision-maker and timeline in writing."});
+  return steps;
+}
+
+function email(a){
+  const h=a.h, first=a.owner;
+  if(h.tier==="good") return `Subject: ${a.name} — a quick look at your year\n\nHi ${first},\n\nYour team has completed ${sum(a.jobs)} jobs in the last six months, and bookings are ${h.chg>=0?"up "+h.chg+"%":"steady"} recently. That's a great run.\n\n${/second location/i.test(a.notes)?"With the Meridian location coming in Q1, I'd love to show you how multi-location reporting would work before you open.":"I'd love 20 minutes to share what top teams in "+a.trade.toLowerCase()+" are doing next and hear what's on your plate for next year."}\n\nDoes Tuesday or Thursday afternoon work?\n\nThanks,\nHayden`;
+  const issue = a.tickets>1 ? `I saw you have ${a.tickets} support tickets open, and I want to make sure those get resolved quickly. ` : "";
+  const drop = h.chg<0 ? `I also noticed bookings in the app are down ${-h.chg}% over the last couple of months, and I want to understand what's changed on your side. ` : "";
+  return `Subject: Checking in on ${a.name}\n\nHi ${first},\n\n${issue}${drop}Whether it's a workflow that isn't fitting or just a busy season, I'd rather hear it from you now than guess.\n\nCould we grab 20 minutes this week? I'll come with a plan to fix what's not working${h.off.length?" and a quick walkthrough of "+h.off[0].toLowerCase()+", which can save your office time":""}.\n\nThanks,\nHayden`;
+}
+
+function spark(v){
+  const w=600,ht=90,p=8,mx=Math.max(...v)*1.1,mn=0;
+  const x=i=>p+i*(w-2*p)/(v.length-1), y=d=>ht-p-(d-mn)/(mx-mn)*(ht-2*p-12);
+  const pts=v.map((d,i)=>`${x(i).toFixed(1)},${y(d).toFixed(1)}`).join(" ");
+  const months=["May","Jun","Jul","Aug","Sep","Oct"];
+  return `<svg class="spark" viewBox="0 0 ${w} ${ht}" preserveAspectRatio="none" role="img" aria-label="Jobs booked per month, May to October: ${v.join(", ")}">
+   <line x1="${p}" x2="${w-p}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/>
+   <polygon points="${x(0)},${y(0)} ${pts} ${x(v.length-1)},${y(0)}" fill="var(--accent)" opacity=".12"/>
+   <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+   <circle cx="${x(v.length-1)}" cy="${y(v[v.length-1])}" r="4" fill="var(--accent)"/>
+  </svg><div class="cap" style="display:flex;justify-content:space-between">${months.map((m,i)=>`<span>${m} <b style="font-family:var(--mono)">${v[i]}</b></span>`).join("")}</div>`;
+}
+
+let cur=SCORED[0].id, tab="health";
+function renderQueue(){
+  const q=document.getElementById("queue");
+  q.innerHTML=SCORED.map(a=>`<button class="acct" role="option" id="opt-${a.id}" aria-selected="${a.id===cur}" data-id="${a.id}">
+    <span class="stripe ${a.h.tier}"></span>
+    <span style="min-width:0"><span class="nm">${a.name}</span><br><span class="meta">${a.trade} · $${a.mrr}/mo · renews in ${a.renewDays}d</span></span>
+    <span class="score">${a.h.s}<small>${a.h.label}</small></span></button>`).join("");
+  q.querySelectorAll(".acct").forEach(b=>b.onclick=()=>{cur=b.dataset.id;renderQueue();renderDetail();});
+  const c={bad:0,warn:0,good:0},mrr={bad:0,warn:0,good:0};
+  SCORED.forEach(a=>{c[a.h.tier]++;mrr[a.h.tier]+=a.mrr});
+  document.getElementById("summary").innerHTML=
+   `<span class="pill bad">${c.bad} at risk · $${(mrr.bad*12).toLocaleString()} ARR</span>
+    <span class="pill warn">${c.warn} watch · $${(mrr.warn*12).toLocaleString()} ARR</span>
+    <span class="pill good">${c.good} healthy · $${(mrr.good*12).toLocaleString()} ARR</span>
+    <span class="pill plain">${SCORED.filter(a=>a.renewDays<=45).length} renewing within 45 days</span>`;
+}
+function renderDetail(){
+  const a=SCORED.find(x=>x.id===cur),h=a.h,d=document.getElementById("detail");
+  const tabs=[["health","Health"],["plan","Save plan"],["email","Outreach email"],["qbr","Business review"]];
+  let body="";
+  if(tab==="health") body=`<div class="gauge"><span class="big" style="color:var(--${h.tier==="good"?"good":h.tier==="warn"?"warn":"bad"})">${h.s}</span>
+     <div style="flex:1;min-width:160px"><b>${h.label}</b><div class="bar"><i style="width:${h.s}%;background:var(--${h.tier==="good"?"good":h.tier==="warn"?"warn":"bad"})"></i></div></div></div>
+     <h3>Why</h3><ul class="reasons">${h.reasons.length?h.reasons.map(r=>`<li><span class="pts ${r.p>0?"pos":""}">${r.p>0?"+":""}${r.p}</span><span>${r.t}</span></li>`).join(""):"<li><span class='pts pos'>0</span><span>No risk signals.</span></li>"}</ul>
+     <h3>Jobs booked, last 6 months</h3>${spark(a.jobs)}
+     <h3>Account notes</h3><p>${a.notes}</p>`;
+  if(tab==="plan") body=`<ol class="plan">${plan(a).map(s=>`<li><span class="when">${s.w}</span><b>${s.b}</b>${s.d}</li>`).join("")}</ol>`;
+  if(tab==="email"){const e=email(a);body=`<div class="email" id="emailtxt">${e.replace(/</g,"&lt;")}</div><button class="btn" id="copy">Copy email</button> <span class="cap" id="copied" role="status"></span>`;}
+  if(tab==="qbr"){const jobs=sum(a.jobs),rev=jobs*a.avgTicket,hrs=Math.round(jobs*0.25);
+    body=`<p class="cap" style="margin-top:0">One-page review for ${a.owner} · May–October 2026</p>
+     <div class="qbr"><div><div class="v">${jobs.toLocaleString()}</div><div class="k">jobs completed</div></div>
+      <div><div class="v">$${(rev/1000).toFixed(0)}K</div><div class="k">job revenue run through the app (est. at $${a.avgTicket} avg ticket)</div></div>
+      <div><div class="v">~${hrs}</div><div class="k">office hours saved (est. 15 min per job on scheduling and invoicing)</div></div></div>
+     <h3>Features in use</h3><div class="adopt">${FEATURES.map((f,i)=>`<span class="chip ${a.features[i]?"on":"off"}">${f}</span>`).join("")}</div>
+     <h3>Recommendations</h3><ol class="plan">${plan(a).slice(0,3).map(s=>`<li><b>${s.b}</b></li>`).join("")}</ol>`;}
+  d.innerHTML=`<div class="wo"><div><h2>${a.name}</h2><div class="meta">${a.trade} · ${a.city} · Contact: ${a.owner}</div></div>
+   <span class="pill ${h.tier}" style="align-self:center">${h.label}</span></div>
+   <div class="facts"><div class="fact"><div class="k">Plan</div><div class="v">${a.plan}</div></div>
+    <div class="fact"><div class="k">MRR</div><div class="v">$${a.mrr}</div></div>
+    <div class="fact"><div class="k">Techs</div><div class="v">${a.techs}</div></div>
+    <div class="fact"><div class="k">Renews in</div><div class="v">${a.renewDays} days</div></div></div>
+   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button class="tab" role="tab" id="tab-${k}" aria-selected="${k===tab}" data-t="${k}">${l}</button>`).join("")}</div>
+   <div class="pane" role="tabpanel">${body}</div>`;
+  d.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{tab=b.dataset.t;renderDetail();});
+  const cp=document.getElementById("copy");
+  if(cp) cp.onclick=()=>{const t=email(a),m=document.getElementById("copied");
+    try{navigator.clipboard.writeText(t).then(()=>m.textContent="Copied",()=>sel());}catch(e){sel()}
+    function sel(){const r=document.createRange();r.selectNodeContents(document.getElementById("emailtxt"));const s=getSelection();s.removeAllRanges();s.addRange(r);m.textContent="Selected — press copy";}};
+}
+renderQueue();renderDetail();
+</script>
+
+</body>
+</html>
